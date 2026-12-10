@@ -37,8 +37,8 @@ jobs:
         uses: actions/cache@v4
         with:
           path: DerivedData
-          key: DerivedData-ios-shim-v1
-          restore-keys: DerivedData-ios-shim-
+          key: DerivedData-ios-noshim-v1
+          restore-keys: DerivedData-ios-noshim-
           save-always: true
 
       - name: Select latest stable Xcode
@@ -88,15 +88,6 @@ jobs:
             exit 1
           fi
           echo "project.pbxproj is clean"
-          # Some Unity/Xcode combinations don't copy public headers into the framework
-          # before in-framework self-imports are resolved; expose them inside SRCROOT.
-          mkdir -p XcodeBuild/UnityFramework
-          for h in XcodeBuild/Classes/UnityAppController.h \
-                   XcodeBuild/Classes/PluginBase/LifeCycleListener.h \
-                   XcodeBuild/Classes/PluginBase/RenderPluginDelegate.h; do
-            if [ -f "$h" ]; then cp "$h" XcodeBuild/UnityFramework/; fi
-          done
-          ls XcodeBuild/UnityFramework/
 
       - name: Repair UnityFramework product name + bundle id
         run: |
