@@ -1,0 +1,235 @@
+name: iOS IPA from prebuilt Xcode export (no Unity license)
+
+# Fallback path: Unity 6 requires an online access token for licensing, which a
+# batchmode runner cannot obtain. This workflow therefore uses an Xcode project
+# that was already exported on Windows (release asset "xcode-export-6000.3.1f1")
+# and only runs xcodebuild on macOS. The export contains macOS IL2CPP host
+# binaries, so no Unity Editor and no license are needed here.
+
+on:
+  workflow_dispatch:
+    inputs:
+      runner:
+        description: "macOS runner label"
+        required: false
+        default: "macos-15-intel"
+      release_tag:
+        description: "Release tag holding the XcodeBuild parts"
+        required: false
+        default: "xcode-export-6000.3.1f1"
+      part_prefix:
+        description: "Asset name prefix of the archive parts"
+        required: false
+        default: "xcb-part-"
+
+permissions:
+  contents: read
+
+env:
+  GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+jobs:
+  ipa-from-xcode:
+    runs-on: ${{ github.event.inputs.runner || 'macos-15-intel' }}
+    timeout-minutes: 90
+    steps:
+      - name: Restore DerivedData cache
+        uses: actions/cache@v4
+        with:
+          path: DerivedData
+          key: DerivedData-ios-shim-v1
+          restore-keys: DerivedData-ios-shim-
+          save-always: true
+
+      - name: Select latest stable Xcode
+        uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: latest-stable
+
+      - name: Show environment
+        run: |
+          xcodebuild -version
+          sw_vers
+          uname -m
+          df -h /
+
+      - name: Download prebuilt Xcode export parts
+        env:
+          TAG: ${{ github.event.inputs.release_tag }}
+          PREFIX: ${{ github.event.inputs.part_prefix }}
+        run: |
+          set -euo pipefail
+          mkdir -p parts
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" -p "${PREFIX}*" -D parts
+          ls -la parts | head -40
+          du -sh parts
+
+      - name: Reassemble + unpack
+        run: |
+          set -euo pipefail
+          cat parts/*.zip > XcodeBuild.zip
+          ls -la XcodeBuild.zip
+          shasum -a 256 XcodeBuild.zip
+          unzip -q XcodeBuild.zip -d .
+          test -d XcodeBuild/Unity-iPhone.xcodeproj || { echo "::error::Xcode project missing after unzip"; ls -la; exit 1; }
+          du -sh XcodeBuild
+
+      - name: Restore executable bits + sanitise paths
+        run: |
+          set -euo pipefail
+          # Windows-made archive loses the Unix executable bit
+          find XcodeBuild -type f \( -name 'il2cpp' -o -name 'il2cpp-compile' -o -name 'bee_backend' -o -name '*.sh' \) -print -exec chmod +x {} \;
+          # macOS host binaries are the x86_64/arm64 Mach-O launchers
+          for f in XcodeBuild/Il2CppOutputProject/IL2CPP/build/deploy_*/il2cpp; do
+            [ -f "$f" ] && file "$f"
+          done
+          if grep -rIl --include='*.pbxproj' -e 'D:/UnityProjectRun' -e 'usymtool' XcodeBuild/Unity-iPhone.xcodeproj; then
+            echo "::error::Windows-specific paths still present in project.pbxproj"
+            exit 1
+          fi
+          echo "project.pbxproj is clean"
+          # Some Unity/Xcode combinations don't copy public headers into the framework
+          # before in-framework self-imports are resolved; expose them inside SRCROOT.
+          mkdir -p XcodeBuild/UnityFramework
+          for h in XcodeBuild/Classes/UnityAppController.h \
+                   XcodeBuild/Classes/PluginBase/LifeCycleListener.h \
+                   XcodeBuild/Classes/PluginBase/RenderPluginDelegate.h; do
+            if [ -f "$h" ]; then cp "$h" XcodeBuild/UnityFramework/; fi
+          done
+          ls XcodeBuild/UnityFramework/
+
+      - name: Repair UnityFramework product name + bundle id
+        run: |
+          python3 <<'PY'
+          import re
+          from pathlib import Path
+
+          def replace_in_block(t, cid, subs):
+              start_marker = '\n\t\t' + cid + ' /*'
+              i = t.find(start_marker)
+              if i < 0:
+                  print("cfg not found", cid); return t
+              k = t.find(' = {', i)
+              j = t.find('\n\t\t};', k)
+              if k < 0 or j < 0:
+                  print("cfg block bounds not found", cid); return t
+              inner = t[k+4:j]
+              inner2 = inner
+              for pat, rep in subs:
+                  inner2 = re.sub(pat, rep, inner2)
+              return t[:k+4] + inner2 + t[j:]
+
+          pbx = Path("XcodeBuild/Unity-iPhone.xcodeproj/project.pbxproj")
+          if not pbx.exists():
+              print("project.pbxproj missing"); raise SystemExit(1)
+          t = pbx.read_text(encoding='utf-8')
+          target_m = re.search(
+              r'\w+ /\* UnityFramework \*/ = \{\n\t\t\tisa = PBXNativeTarget;(?P<body>.*?)\n\t\t\};',
+              t, re.S)
+          if not target_m:
+              print("UnityFramework target not found"); raise SystemExit(1)
+          cl_id = re.search(r'buildConfigurationList = (\w+)', target_m.group('body')).group(1)
+          clist_sec_m = re.search(r'/\* Begin XCConfigurationList section \*/(.*?)/\* End XCConfigurationList section \*/', t, re.S)
+          clist_sec = clist_sec_m.group(1) if clist_sec_m else t
+          clist_m = re.search(
+              r'\n\t\t' + cl_id + r' /\* .*? \*/ = \{\n\t\t\tisa = XCConfigurationList;(?P<body>.*?)\n\t\t\};',
+              clist_sec, re.S)
+          if not clist_m:
+              print("UnityFramework config list not found", cl_id); raise SystemExit(1)
+          cfg_ids = re.findall(r'(\w+) /\*', clist_m.group('body'))
+          print("UnityFramework config ids:", len(cfg_ids))
+          subs = [
+              (r'PRODUCT_NAME\s*=\s*[^;]+;', 'PRODUCT_NAME = UnityFramework;'),
+              (r'PRODUCT_BUNDLE_IDENTIFIER\s*=\s*[^;]+;', 'PRODUCT_BUNDLE_IDENTIFIER = com.recovered.runessquare.UnityFramework;'),
+          ]
+          for cid in cfg_ids:
+              t = replace_in_block(t, cid, subs)
+          pbx.write_text(t, encoding='utf-8')
+          print("UnityFramework product name + bundle id restored")
+          PY
+      - name: Patch Unity profile-stub type conversions
+        run: |
+          python3 <<'PY'
+          import re
+          from pathlib import Path
+          root = Path("XcodeBuild/Il2CppOutputProject/Source/il2cppOutput")
+          if not root.exists():
+              print("no generated output"); raise SystemExit(0)
+          OBJ = 'CodeObject_tD7F077559F2090E92A6E9F1036A8459453F819F0'
+          MEM = 'CodeTypeMember_tE1CD26E6E588163C2D7488B17F6FEE15069A6896'
+          COD = 'CodeObject_get_UserData_mEF0036687EC1BCD46216D51E49022B362C77A5A5'
+          NAME = 'CodeTypeMember_get_Name_m8B9ED69FF4AE08DBA15161D0E8867CDDA2534553'
+          def wrap_first_arg(text, func, cast_type):
+              pat = re.compile(re.escape(func) + r'\(\s*([^,()\s][^,()]*?)\s*,\s*NULL\)')
+              def repl(m):
+                  arg = m.group(1).strip()
+                  return func + '((' + cast_type + '*)' + arg + ', NULL)'
+              return pat.subn(repl, text)
+          for f in sorted(root.glob("System.Web*.cpp")):
+              t = f.read_text(encoding='utf-8', errors='replace')
+              orig = t
+              for func, cast in ((COD, OBJ), (NAME, MEM)):
+                  t, n = wrap_first_arg(t, func, cast)
+                  if n: print("patched", f.name, func.split('_')[0] + '_' + func.split('_')[1], n)
+              if t != orig:
+                  f.write_text(t, encoding='utf-8')
+          print("System.Web profile-stub conversions patched")
+          PY
+      - name: Build unsigned ARM64 .xcarchive + package Payload IPA
+        run: |
+          set -euo pipefail
+          xcodebuild \
+            -project XcodeBuild/Unity-iPhone.xcodeproj \
+            -scheme Unity-iPhone \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath DerivedData \
+            -archivePath "$PWD/RunesSquareRecovered.xcarchive" \
+            IPHONEOS_DEPLOYMENT_TARGET=18.0 \
+            ARCHS=arm64 \
+            VALID_ARCHS=arm64 \
+            ONLY_ACTIVE_ARCH=NO \
+            ENABLE_BITCODE=NO \
+            CLANG_ENABLE_MODULES=YES \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGNING_IDENTITY="" \
+            archive 2>&1 | tee xcodebuild.log
+
+          APP_PATH="$(find RunesSquareRecovered.xcarchive/Products/Applications -maxdepth 1 -name '*.app' -print -quit 2>/dev/null || true)"
+          if [ -z "$APP_PATH" ]; then
+            APP_PATH="$(find DerivedData/Build/Products/Release-iphoneos -maxdepth 1 -name '*.app' -print -quit 2>/dev/null || true)"
+          fi
+          if [ -z "$APP_PATH" ]; then
+            echo "::error::no .app produced"
+            find DerivedData -maxdepth 5 -name '*.app' -print || true
+            exit 1
+          fi
+          echo "APP_PATH=$APP_PATH"
+          mkdir Payload
+          cp -R "$APP_PATH" Payload/
+          zip -r -y RunesSquareRecovered-unsigned.ipa Payload
+          BINARY="$(find Payload -maxdepth 2 -type f -perm +111 -print -quit || true)"
+          [ -n "$BINARY" ] && (file "$BINARY"; lipo -info "$BINARY" || true)
+          unzip -l RunesSquareRecovered-unsigned.ipa | tail -5
+
+      - name: Upload unsigned IPA
+        uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: RunesSquareRecovered-iOS27-ARM64-unsigned
+          path: |
+            RunesSquareRecovered-unsigned.ipa
+            RunesSquareRecovered.xcarchive
+          retention-days: 14
+
+      - name: Upload logs
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ios-xcode-only-logs
+          path: |
+            xcodebuild.log
+          retention-days: 14
