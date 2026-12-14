@@ -40,6 +40,7 @@ jobs:
         run: |
           mkdir -p Payload artifacts
           cp -R "build/Build/Products/Release-iphoneos/CleanroomMagicka.app" Payload/
+          test -f Payload/CleanroomMagicka.app/Web/index.html || { echo "Web resources missing from .app - aborting"; find Payload -type f | sort; exit 1; }
           zip -r -y artifacts/CleanroomMagicka.ipa Payload
 
       - name: Upload IPA

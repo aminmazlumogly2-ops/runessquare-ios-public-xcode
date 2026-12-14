@@ -26,7 +26,8 @@ targets:
     sources:
       - Sources
     resources:
-      - Web
+      - path: Web
+        type: folder
     settings:
       base:
         INFOPLIST_FILE: Sources/Info.plist
