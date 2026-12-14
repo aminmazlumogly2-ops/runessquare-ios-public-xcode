@@ -49,7 +49,7 @@ button {
   box-shadow: inset 0 0 0 1px rgba(255,255,255,.08);
 }
 button:active { transform: scale(.97); }
-button { transition: transform .12s ease, box-shadow .18s ease, background .18s ease; }
+button { transition: transform .12s ease, box-shadow .18s ease, background .18s ease; touch-action: manipulation; /* no 300ms delay / double-tap zoom on iOS WebView */ }
 button.primary { background: linear-gradient(135deg, #f4d58d, #c58b35); color: #15100a; width: calc(100% - 12px); box-shadow: 0 10px 30px rgba(244,213,141,.12); }
 button.primary:active { box-shadow: 0 4px 12px rgba(244,213,141,.16); }
 button.ghost { background: rgba(255,255,255,.06); color: var(--muted); width: calc(100% - 12px); }
@@ -93,6 +93,7 @@ button:disabled { opacity: .35; }
   display: flex; justify-content: center; gap: 7px; flex-wrap: wrap; pointer-events: auto; max-height: 110px;
 }
 .runeBtn { width: 52px; height: 52px; border-radius: 17px; padding: 0; margin: 0; font-size: 23px; background: rgba(12,16,24,.68); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); }
+.runeBtn img { pointer-events: none; /* canvas icon must not swallow iOS taps before button click */ }
 .runeBtn.fire { color: var(--fire); }
 .runeBtn.water { color: var(--water); }
 .runeBtn.lightning { color: var(--lightning); }
@@ -102,11 +103,11 @@ button:disabled { opacity: .35; }
   width: 76px; height: 76px; border-radius: 50%; padding: 0; margin: 0; font-size: 30px; color: #191309;
   background: radial-gradient(circle,#fff0bf,#d99a3a); box-shadow: 0 14px 32px rgba(0,0,0,.38), inset 0 0 0 1px rgba(255,255,255,.22);
 }
-.clearRunes { position: absolute; right: calc(105px + var(--safe-right)); bottom: calc(108px + var(--safe-bottom)); width: 34px; height: 34px; }
+.clearRunes { position: absolute; right: calc(105px + var(--safe-right)); bottom: calc(108px + var(--safe-bottom)); width: 34px; height: 34px; z-index: 2; /* must stay tappable above the wrapping rune row */ }
 
 @media (max-width: 390px) {
   .runes { left: calc(145px + var(--safe-left)); right: calc(82px + var(--safe-right)); gap: 4px; }
-  .runeBtn { width: 45px; height: 45px; font-size: 20px; }
+  .runeBtn { width: 45px; height: 45px; font-size: 20px; margin: 0; /* keep 4-in-row tight enough to never wrap under clearBtn */ }
   .castBtn { width: 64px; height: 64px; }
   .joystick { width: 100px; height: 100px; }
   .stick { width: 42px; height: 42px; left: 29px; top: 29px; }

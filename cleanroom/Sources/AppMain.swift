@@ -55,7 +55,7 @@ struct GameWebView: UIViewRepresentable {
                 return
             }
             let scheme = (url.scheme ?? "").lowercased()
-            if scheme == "file" || scheme == "about" || scheme == "data" {
+            if scheme == "file" || scheme == "about" || scheme == "data" || scheme == "blob" {
                 decisionHandler(.allow)
             } else {
                 decisionHandler(.cancel)

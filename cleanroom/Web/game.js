@@ -85,7 +85,7 @@
   function loadProgress() {
     try {
       const saved = JSON.parse(localStorage.getItem(SAVE_KEY) || "{}");
-      return { unlocked: Math.max(1, saved.unlocked || 1), completed: Array.isArray(saved.completed) ? saved.completed : [] };
+      return { unlocked: Math.max(1, Math.min(MISSIONS.length, parseInt(saved.unlocked, 10) || 1)), completed: Array.isArray(saved.completed) ? saved.completed.filter((n) => Number.isInteger(n) && n >= 0 && n < MISSIONS.length) : [] };
     } catch (e) { return { unlocked: 1, completed: [] }; }
   }
   function saveProgress() { try { localStorage.setItem(SAVE_KEY, JSON.stringify(progress)); } catch (e) {} }
@@ -238,12 +238,12 @@
   }
 
   function castSpell() {
-    if (mode !== "playing" || castCooldown > 0) return;
+    if (mode !== "playing" || castCooldown > 0 || !player) return;
     // visual pulse happens only after validation below when a matching spell exists.
     const spell = resolveSpell(spellStack);
     if (!spell) { beep(130,.05); return; }
     if (player.mana < spell.cost) { beep(110,.07); return; }
-    player.mana -= spell.cost; castCooldown = .18; if (player) player.castPulse = .32;
+    player.mana -= spell.cost; castCooldown = .18; player.castPulse = .32;
     const target = nearestEnemy(340) || { x: player.x + Math.cos(elapsed) * 120, y: player.y + Math.sin(elapsed) * 120 };
     const angle = Math.atan2(target.y - player.y, target.x - player.x);
     const speed = spell.kind === "bolt" ? 390 : 300;
@@ -298,7 +298,7 @@
     for (const e of hit) { if (dist2(x,y,e.x,e.y) <= radius*radius) damageEnemy(e, amount, spell.color, spell.slow || 0, angle); }
   }
   function chainDamage(first, amount, chainCount, color, slow) {
-    let current = first || nearestEnemy(500); if (!current) return;
+    let current = (first && first.hp > 0) ? first : nearestEnemy(500); if (!current) return; // first may be the fake no-enemy aim point from castSpell
     const hit = new Set();
     for (let i=0;i<chainCount;i++) {
       if (!current || hit.has(current)) break;
@@ -337,12 +337,13 @@
 
     // Enemies
     for (const e of enemies) {
-      if (e.hp <= 0) continue;
+      if (e.hp <= 0) { e.hitFlash = Math.max(0,e.hitFlash - dt); continue; }
       e.age = (e.age || 0) + dt; e.hitFlash = Math.max(0,e.hitFlash - dt); e.slowTimer = Math.max(0,e.slowTimer-dt); e.burnTimer = Math.max(0,e.burnTimer-dt);
       if (e.burnTimer > 0) { e.burnTick -= dt; if (e.burnTick <= 0) { e.burnTick=.5; e.hp -= 4; if(e.hp<=0) killEnemy(e); } }
       const dx = player.x - e.x; const dy=player.y-e.y; const d = Math.max(1,Math.hypot(dx,dy));
       const slowFactor = e.slowTimer > 0 ? .48 : 1;
-      e.x += (dx/d) * e.speed * slowFactor * dt; e.y += (dy/d) * e.speed * slowFactor * dt;
+      const travel = Math.max(0, Math.min(e.speed * slowFactor * dt, d - (e.r + player.r) + 4)); // stop at contact, don't stack on the wizard's center
+      e.x += (dx/d) * travel; e.y += (dy/d) * travel;
       const hitR = e.r + player.r;
       if (d < hitR && player.invuln <= 0) {
         let damage = e.damage;
@@ -351,6 +352,11 @@
         if (player.hp <= 0) { player.hp=0; missionFailed(); return; }
       }
     }
+    for (let i = 0; i < enemies.length; i++) for (let j = i + 1; j < enemies.length; j++) {
+      const a = enemies[i], b = enemies[j]; if (a.hp <= 0 || b.hp <= 0) continue;
+      const dx = b.x - a.x, dy = b.y - a.y, rr = a.r + b.r, dd = dx * dx + dy * dy;
+      if (dd > 0 && dd < rr * rr) { const dist = Math.sqrt(dd), push = (rr - dist) / 2, ux = dx / dist, uy = dy / dist; a.x -= ux * push; a.y -= uy * push; b.x += ux * push; b.y += uy * push; }
+    } // cheap separation: horde must not collapse into one blob
     enemies = enemies.filter((e)=>e.hp>0 || e.hitFlash>0);
 
     // Projectiles
@@ -416,11 +422,11 @@
     drawVignette();
     if (mode === "menu" || mode === "worldMap") { drawMenuAmbient(); return; }
 
-    let ox=0,oy=0; if(shake>0){ ox=(Math.random()-.5)*8; oy=(Math.random()-.5)*8; } ctx.save(); ctx.translate(ox,oy);
+    let ox=0,oy=0; if(shake>0 && mode==="playing"){ ox=(Math.random()-.5)*8; oy=(Math.random()-.5)*8; } ctx.save(); ctx.translate(ox,oy); // shake decays only in update(): gate it or pause/end screens jitter forever
 
     drawArenaDecor();
     drawEffectsBelow();
-    for (const e of enemies) if(e.hp > 0) drawEnemy(e);
+    for (const e of enemies) drawEnemy(e); // includes 0.12s death-flash corpses (removed by the update filter)
     drawPlayer();
     drawProjectiles();
     drawEffectsAbove();
@@ -452,12 +458,12 @@
     const bob=Math.sin(age*7 + e.x*.02)*1.5; const sway=Math.sin(age*5 + e.y*.02)*.08; const hitScale=flash?1.12:1; const pulse=1+Math.sin(age*3)*.03;
     const ex=e.x, ey=e.y+bob;
     ctx.fillStyle="rgba(0,0,0,.28)";ctx.beginPath();ctx.ellipse(e.x,e.y+e.r*.8,e.r*.85,e.r*.3,0,0,Math.PI*2);ctx.fill();
-    ctx.save();ctx.translate(ex,ey);ctx.rotate(sway);ctx.scale(hitScale*pulse,1/(hitScale*pulse));if(flash)ctx.filter="brightness(1.8)";
+    ctx.save();ctx.translate(ex,ey);ctx.rotate(sway);ctx.scale(hitScale*pulse,1/(hitScale*pulse)); // no ctx.filter: unsupported on older iOS Safari, flash color already shows the hit
     if(e.type==="skeleton"){ ctx.strokeStyle=color;ctx.lineWidth=3;ctx.beginPath();ctx.arc(0,0,e.r*.55,0,Math.PI*2);ctx.stroke();ctx.beginPath();ctx.moveTo(0,e.r*.5);ctx.lineTo(0,e.r);ctx.stroke();ctx.beginPath();ctx.moveTo(-e.r*.4,0);ctx.lineTo(e.r*.4,0);ctx.stroke(); }
     else if(e.type==="frost_wolf"){ ctx.fillStyle=color;ctx.beginPath();ctx.ellipse(0,0,e.r,e.r*.55,0,0,Math.PI*2);ctx.fill();ctx.beginPath();ctx.arc(e.r*.55,-3,e.r*.4,0,Math.PI*2);ctx.fill();ctx.strokeStyle="rgba(200,240,255,.65)";ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(-e.r*.5,-2);ctx.lineTo(-e.r*.9,0);ctx.moveTo(-e.r*.5,2);ctx.lineTo(-e.r*.9,4);ctx.stroke(); }
     else if(e.type==="wisp"){ const glow=ctx.createRadialGradient(0,0,1,0,0,e.r*1.5);glow.addColorStop(0,"#fff3a0");glow.addColorStop(.45,color);glow.addColorStop(1,"rgba(255,107,53,0)");ctx.fillStyle=glow;ctx.beginPath();ctx.arc(0,0,e.r*1.35,0,Math.PI*2);ctx.fill();ctx.fillStyle="#fff3a0";ctx.beginPath();ctx.arc(0,0,e.r*.35,0,Math.PI*2);ctx.fill(); }
     else { ctx.fillStyle=color;ctx.beginPath();ctx.arc(0,0,e.r,0,Math.PI*2);ctx.fill();if(e.type==="troll"||e.type==="orc"){ctx.fillStyle="rgba(0,0,0,.25)";ctx.beginPath();ctx.arc(-e.r*.3,-e.r*.2,e.r*.12,0,Math.PI*2);ctx.arc(e.r*.3,-e.r*.2,e.r*.12,0,Math.PI*2);ctx.fill();} }
-    ctx.restore();ctx.filter="none";
+    ctx.restore();
     if(e.type==="boss"){ ctx.strokeStyle="#f4d58d";ctx.lineWidth=3;ctx.beginPath();ctx.arc(ex,ey,e.r+5 + Math.sin(age*4)*2,0,Math.PI*2);ctx.stroke();ctx.fillStyle="#171223";ctx.fillRect(ex-e.r*.45,ey-5,e.r*.9,4);ctx.fillStyle="#ff6b35";ctx.fillRect(ex-e.r*.45,ey-5,e.r*.9*(e.hp/e.maxHp),4); }
     if(slowed){ ctx.strokeStyle="rgba(73,168,255,.6)";ctx.lineWidth=2;ctx.beginPath();ctx.arc(ex,ey,e.r+3,0,Math.PI*2);ctx.stroke(); }
     if(flash){ctx.strokeStyle="rgba(255,255,255,.8)";ctx.lineWidth=2;ctx.beginPath();ctx.arc(ex,ey,e.r+5,0,Math.PI*2);ctx.stroke();}
@@ -481,16 +487,16 @@
 
   // ---------- iPhone controls ----------
   const joystick=$("joystick"), stick=$("stick");
-  function setJoy(clientX,clientY){ const r=joystick.getBoundingClientRect(); const cx=r.left+r.width/2, cy=r.top+r.height/2; let dx=clientX-cx,dy=clientY-cy; const max=r.width/2-18; const len=Math.hypot(dx,dy); if(len>max){dx=dx/len*max;dy=dy/len*max;} stick.style.transform=`translate(${dx}px,${dy}px)`; move.x=dx/max;move.y=dy/max; }
+  function setJoy(clientX,clientY){ const r=joystick.getBoundingClientRect(); const cx=r.left+r.width/2, cy=r.top+r.height/2; let dx=clientX-cx,dy=clientY-cy; const max=r.width/2-24; const len=Math.hypot(dx,dy); if(len>max){dx=dx/len*max;dy=dy/len*max;} stick.style.transform=`translate(${dx}px,${dy}px)`; move.x=dx/max;move.y=dy/max; }
   function resetJoy(){ joy.active=false;joy.id=null;move={x:0,y:0};stick.style.transform="translate(0,0)"; }
-  joystick.addEventListener("pointerdown",(ev)=>{ev.preventDefault();joy.active=true;joy.id=ev.pointerId;joystick.setPointerCapture(ev.pointerId);setJoy(ev.clientX,ev.clientY);});
+  joystick.addEventListener("pointerdown",(ev)=>{ev.preventDefault();joy.active=true;joy.id=ev.pointerId;try{joystick.setPointerCapture(ev.pointerId);}catch(err){}setJoy(ev.clientX,ev.clientY);});
   joystick.addEventListener("pointermove",(ev)=>{if(!joy.active||joy.id!==ev.pointerId)return;ev.preventDefault();setJoy(ev.clientX,ev.clientY);});
   joystick.addEventListener("pointerup",(ev)=>{if(joy.id===ev.pointerId)resetJoy();}); joystick.addEventListener("pointercancel",resetJoy); joystick.addEventListener("lostpointercapture",resetJoy);
   $("castBtn").addEventListener("pointerdown",(ev)=>{ev.preventDefault();castSpell();});
   $("clearRunes").addEventListener("click",clearRunes); $("pauseBtn").addEventListener("click",()=>{if(mode==="playing")showScreen("pauseScreen");});
   $("startBtn").addEventListener("click",showMap); $("backMenuBtn").addEventListener("click",()=>showScreen("menu")); $("resetBtn").addEventListener("click",resetProgress);
   $("endMapBtn").addEventListener("click",showMap); $("resumeBtn").addEventListener("click",()=>showScreen(null)); $("restartBtn").addEventListener("click",()=>startMission(missionIndex)); $("pauseMapBtn").addEventListener("click",showMap);
-  document.addEventListener("keydown",(ev)=>{ if(ev.key===" ")castSpell(); if(ev.key==="Escape"&&mode==="playing")showScreen("pauseScreen"); });
+  document.addEventListener("keydown",(ev)=>{ if(ev.key===" "){ev.preventDefault();castSpell();} if(ev.key==="Escape"&&mode==="playing")showScreen("pauseScreen"); }); // preventDefault: space must not re-click a focused rune button
 
   // iOS WebView: prevent accidental gestures while playing
   document.addEventListener("gesturestart",(e)=>e.preventDefault()); document.addEventListener("dblclick",(e)=>e.preventDefault());
