@@ -1,0 +1,125 @@
+:root {
+  color-scheme: dark;
+  --safe-top: env(safe-area-inset-top);
+  --safe-bottom: env(safe-area-inset-bottom);
+  --safe-left: env(safe-area-inset-left);
+  --safe-right: env(safe-area-inset-right);
+  --panel: rgba(12, 16, 24, 0.92);
+  --panel2: rgba(28, 34, 48, 0.92);
+  --gold: #f4d58d;
+  --text: #f5f0e6;
+  --muted: #aeb7c7;
+  --fire: #ff6b35;
+  --water: #49a8ff;
+  --lightning: #ffe36e;
+  --earth: #9a7a4d;
+}
+
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none; }
+html, body, #app { margin: 0; width: 100%; height: 100dvh; overflow: hidden; background: #080b12; color: var(--text); font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; touch-action: manipulation; }
+#controls, #hud, canvas { touch-action: none; } /* game surface only: panels/map stay scrollable */
+canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+
+.hidden { display: none !important; }
+.overlay {
+  position: absolute; inset: 0; z-index: 30;
+  display: none; align-items: center; justify-content: center;
+  padding: calc(18px + var(--safe-top)) calc(18px + var(--safe-right)) calc(18px + var(--safe-bottom)) calc(18px + var(--safe-left));
+  background: radial-gradient(circle at 50% 20%, rgba(31,42,62,.82), rgba(5,8,14,.94));
+}
+.overlay.active { display: flex; animation: overlayIn .22s ease-out; }
+@keyframes overlayIn { from { opacity:0; transform: scale(.985); } to { opacity:1; transform: scale(1); } }
+
+.panel {
+  width: min(92vw, 560px); max-height: calc(100dvh - 40px); overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain;
+  border: 1px solid rgba(244,213,141,.22); border-radius: 28px;
+  background: var(--panel); box-shadow: 0 24px 70px rgba(0,0,0,.45);
+  padding: 22px; text-align: center; animation: panelIn .28s ease-out;
+}
+@keyframes panelIn { from { opacity:0; transform: translateY(10px) scale(.98); } to { opacity:1; transform: translateY(0) scale(1); } }
+.panel.wide { width: min(94vw, 820px); }
+h1 { margin: 0 0 10px; font-size: clamp(30px, 7vw, 48px); letter-spacing: -1px; color: var(--gold); }
+h2 { margin: 16px 0 6px; font-size: 18px; color: var(--gold); }
+.subtitle { color: var(--muted); margin: 0 0 18px; line-height: 1.45; }
+.story { text-align: left; background: rgba(255,255,255,.04); border-radius: 18px; padding: 12px 14px; margin-bottom: 18px; }
+.story p { color: var(--muted); line-height: 1.5; margin: 0; }
+button {
+  border: 0; border-radius: 16px; padding: 14px 18px; margin: 6px;
+  background: rgba(255,255,255,.08); color: var(--text); font-weight: 700; font-size: 16px;
+  box-shadow: inset 0 0 0 1px rgba(255,255,255,.08);
+}
+button:active { transform: scale(.97); }
+button { transition: transform .12s ease, box-shadow .18s ease, background .18s ease; }
+button.primary { background: linear-gradient(135deg, #f4d58d, #c58b35); color: #15100a; width: calc(100% - 12px); box-shadow: 0 10px 30px rgba(244,213,141,.12); }
+button.primary:active { box-shadow: 0 4px 12px rgba(244,213,141,.16); }
+button.ghost { background: rgba(255,255,255,.06); color: var(--muted); width: calc(100% - 12px); }
+button:disabled { opacity: .35; }
+
+.missionGrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; margin: 16px 0; }
+.missionCard { min-height: 94px; border-radius: 18px; padding: 12px; text-align: left; background: var(--panel2); margin: 0; }
+.missionCard.locked { opacity: .38; }
+.missionCard.done { box-shadow: inset 0 0 0 1px rgba(244,213,141,.45); }
+.missionCard .world { color: var(--gold); font-size: 12px; text-transform: uppercase; letter-spacing: .08em; }
+.missionCard .name { display: block; margin-top: 5px; font-weight: 800; }
+.missionCard .desc { display: block; color: var(--muted); font-size: 12px; margin-top: 5px; line-height: 1.3; }
+
+.hud { position: absolute; z-index: 10; inset: 0; pointer-events: none; }
+.topHud {
+  position: absolute; top: calc(10px + var(--safe-top)); left: calc(10px + var(--safe-left)); right: calc(10px + var(--safe-right));
+  display: grid; grid-template-columns: minmax(90px,1fr) minmax(90px,1fr) auto 42px; align-items: center; gap: 8px;
+}
+.bar { height: 22px; border-radius: 999px; background: rgba(0,0,0,.45); box-shadow: inset 0 0 0 1px rgba(255,255,255,.12); position: relative; overflow: hidden; }
+.bar span { position: absolute; inset: 0; width: 100%; border-radius: inherit; transform-origin: left; }
+.bar em { position: absolute; inset: 0; display: grid; place-items: center; font-style: normal; font-size: 11px; font-weight: 800; }
+.health span { background: linear-gradient(90deg,#cc4253,#ff8794); }
+.mana span { background: linear-gradient(90deg,#327ac9,#74c7ff); }
+.missionTitle { max-width: 150px; font-weight: 800; font-size: 13px; text-align: center; color: var(--gold); }
+.iconBtn { pointer-events: auto; width: 42px; height: 42px; border-radius: 14px; padding: 0; margin: 0; background: rgba(10,14,22,.68); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); }
+.kills { position: absolute; top: calc(44px + var(--safe-top)); left: 50%; transform: translateX(-50%); color: var(--muted); font-size: 12px; font-weight: 700; }
+.spellName { position: absolute; top: calc(62px + var(--safe-top)); left: 50%; transform: translateX(-50%); font-weight: 800; color: var(--gold); font-size: 14px; max-width: 80vw; text-align: center; }
+.stack { position: absolute; top: calc(86px + var(--safe-top)); left: 50%; transform: translateX(-50%); display: flex; gap: 5px; min-height: 28px; }
+.runeChip { width: 26px; height: 26px; border-radius: 9px; display: grid; place-items: center; font-size: 14px; box-shadow: inset 0 0 0 1px rgba(255,255,255,.15); }
+
+.controls { position: absolute; inset: 0; z-index: 15; pointer-events: none; }
+.joystick {
+  position: absolute; left: calc(24px + var(--safe-left)); bottom: calc(30px + var(--safe-bottom));
+  width: 116px; height: 116px; border-radius: 50%; pointer-events: auto;
+  background: rgba(12,16,24,.48); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
+  box-shadow: inset 0 0 0 1px rgba(255,255,255,.12), 0 12px 32px rgba(0,0,0,.28);
+}
+.stick { position: absolute; left: 34px; top: 34px; width: 48px; height: 48px; border-radius: 50%; background: rgba(244,213,141,.82); box-shadow: 0 8px 24px rgba(0,0,0,.35); }
+.runes {
+  position: absolute; right: calc(92px + var(--safe-right)); bottom: calc(36px + var(--safe-bottom)); left: calc(170px + var(--safe-left));
+  display: flex; justify-content: center; gap: 7px; flex-wrap: wrap; pointer-events: auto; max-height: 110px;
+}
+.runeBtn { width: 52px; height: 52px; border-radius: 17px; padding: 0; margin: 0; font-size: 23px; background: rgba(12,16,24,.68); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); }
+.runeBtn.fire { color: var(--fire); }
+.runeBtn.water { color: var(--water); }
+.runeBtn.lightning { color: var(--lightning); }
+.runeBtn.earth { color: var(--earth); }
+.castBtn {
+  position: absolute; right: calc(24px + var(--safe-right)); bottom: calc(30px + var(--safe-bottom)); pointer-events: auto;
+  width: 76px; height: 76px; border-radius: 50%; padding: 0; margin: 0; font-size: 30px; color: #191309;
+  background: radial-gradient(circle,#fff0bf,#d99a3a); box-shadow: 0 14px 32px rgba(0,0,0,.38), inset 0 0 0 1px rgba(255,255,255,.22);
+}
+.clearRunes { position: absolute; right: calc(105px + var(--safe-right)); bottom: calc(108px + var(--safe-bottom)); width: 34px; height: 34px; }
+
+@media (max-width: 390px) {
+  .runes { left: calc(145px + var(--safe-left)); right: calc(82px + var(--safe-right)); gap: 4px; }
+  .runeBtn { width: 45px; height: 45px; font-size: 20px; }
+  .castBtn { width: 64px; height: 64px; }
+  .joystick { width: 100px; height: 100px; }
+  .stick { width: 42px; height: 42px; left: 29px; top: 29px; }
+  .missionTitle { display: none; }
+}
+@media (orientation: landscape) {
+  .joystick { bottom: calc(18px + var(--safe-bottom)); width: 104px; height: 104px; }
+  .stick { left: 30px; top: 30px; width: 44px; height: 44px; }
+  .castBtn { bottom: calc(18px + var(--safe-bottom)); width: 68px; height: 68px; }
+  .runes { bottom: calc(22px + var(--safe-bottom)); max-height: 64px; }
+  .runeBtn { width: 46px; height: 46px; }
+  .clearRunes { bottom: calc(94px + var(--safe-bottom)); }
+  .panel { padding: 16px 20px; }
+  .panel h1 { font-size: clamp(26px, 6vw, 40px); }
+  .story { display: none; } /* short landscape height: menu must fit without scrolling */
+}

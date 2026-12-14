@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <title>Runes of Square Table</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div id="app">
+    <canvas id="game"></canvas>
+
+    <section id="menu" class="overlay active">
+      <div class="panel intro">
+        <h1>Runes of Square Table</h1>
+        <p class="subtitle">Single-player clean-room remake. Не копия оригинала; свои герои, миссии, текстуры, звуки.</p>
+        <div class="story">
+          <h2>Сюжет</h2>
+          <p>
+            Четыре ученика Круглой Академии просыпаются под чёрным рассветом.
+            Незваный тёмный маг закрыл дорогу, а леса, горы, руины и ледяные залы
+            наполняются существами. Нужно пройти четыре мира, собрать древние руны
+            и остановить злодея. Только один волшебник. Никакого мультиплеера.
+          </p>
+        </div>
+        <button id="startBtn" class="primary">Карта мира</button>
+        <button id="resetBtn" class="ghost">Сбросить прогресс</button>
+      </div>
+    </section>
+
+    <section id="worldMap" class="overlay">
+      <div class="panel wide">
+        <h1>Карта мира</h1>
+        <p class="subtitle">13 миссий · 4 мира · финальный босс</p>
+        <div id="missionGrid" class="missionGrid"></div>
+        <button id="backMenuBtn" class="ghost">Назад</button>
+      </div>
+    </section>
+
+    <section id="endScreen" class="overlay">
+      <div class="panel intro">
+        <h1 id="endTitle">Миссия выполнена</h1>
+        <p id="endText"></p>
+        <button id="nextBtn" class="primary">Продолжить</button>
+        <button id="endMapBtn" class="ghost">Карта мира</button>
+      </div>
+    </section>
+
+    <section id="pauseScreen" class="overlay">
+      <div class="panel">
+        <h1>Пауза</h1>
+        <button id="resumeBtn" class="primary">Продолжить</button>
+        <button id="restartBtn" class="ghost">Заново</button>
+        <button id="pauseMapBtn" class="ghost">Карта мира</button>
+      </div>
+    </section>
+
+    <div id="hud" class="hud hidden">
+      <div class="topHud">
+        <div class="bar health"><span id="hpBar"></span><em id="hpText">100</em></div>
+        <div class="bar mana"><span id="manaBar"></span><em id="manaText">100</em></div>
+        <div id="missionTitle" class="missionTitle"></div>
+        <button id="pauseBtn" class="iconBtn">Ⅱ</button>
+      </div>
+      <div id="kills" class="kills"></div>
+      <div id="spellName" class="spellName">Выберите руны</div>
+      <div id="stack" class="stack"></div>
+    </div>
+
+    <div id="controls" class="controls hidden">
+      <div id="joystick" class="joystick"><div id="stick" class="stick"></div></div>
+      <div id="runes" class="runes"></div>
+      <button id="clearRunes" class="iconBtn clearRunes" aria-label="Очистить руны">✕</button>
+      <button id="castBtn" class="castBtn" aria-label="Кастовать">✦</button>
+    </div>
+  </div>
+
+  <script src="game.js"></script>
+</body>
+</html>

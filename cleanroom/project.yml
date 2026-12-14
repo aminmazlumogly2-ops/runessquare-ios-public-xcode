@@ -1,0 +1,34 @@
+name: CleanroomMagicka
+options:
+  bundleIdPrefix: com.cleanroom
+  createIntermediateGroups: true
+  deploymentTarget:
+    iOS: "16.0"
+
+settings:
+  base:
+    PRODUCT_BUNDLE_IDENTIFIER: com.cleanroom.runessquare
+    PRODUCT_NAME: CleanroomMagicka
+    MARKETING_VERSION: "1.0.0"
+    CURRENT_PROJECT_VERSION: "1"
+    INFOPLIST_FILE: Sources/Info.plist
+    SWIFT_VERSION: "5.0"
+    TARGETED_DEVICE_FAMILY: "1,2"
+    IPHONEOS_DEPLOYMENT_TARGET: "16.0"
+    CODE_SIGNING_ALLOWED: "NO"
+    CODE_SIGNING_REQUIRED: "NO"
+    CODE_SIGNING_IDENTITY: ""
+
+targets:
+  CleanroomMagicka:
+    type: application
+    platform: iOS
+    sources:
+      - Sources
+    resources:
+      - Web
+    settings:
+      base:
+        INFOPLIST_FILE: Sources/Info.plist
+        PRODUCT_BUNDLE_IDENTIFIER: com.cleanroom.runessquare
+        PRODUCT_NAME: CleanroomMagicka

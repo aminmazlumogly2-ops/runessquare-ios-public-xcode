@@ -1,0 +1,50 @@
+name: Build Cleanroom iPhone IPA
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'cleanroom/**'
+      - '.github/workflows/cleanroom-build.yml'
+
+jobs:
+  build:
+    runs-on: macos-15
+    defaults:
+      run:
+        working-directory: cleanroom
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        run: xcodegen generate
+
+      - name: Build unsigned app
+        run: |
+          xcodebuild \
+            -project CleanroomMagicka.xcodeproj \
+            -scheme CleanroomMagicka \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGNING_IDENTITY="" \
+            clean build
+
+      - name: Package IPA
+        run: |
+          mkdir -p Payload artifacts
+          cp -R "build/Build/Products/Release-iphoneos/CleanroomMagicka.app" Payload/
+          zip -r -y artifacts/CleanroomMagicka.ipa Payload
+
+      - name: Upload IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: CleanroomMagicka-ipa
+          path: cleanroom/artifacts/CleanroomMagicka.ipa
+          retention-days: 7
